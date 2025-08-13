@@ -1,0 +1,267 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- === Highlight Settings ===
+local highlightFillColor = Color3.fromRGB(0, 0, 255)
+local highlightOutlineColor = Color3.fromRGB(255, 0, 0)
+local outlineTransparency = 0
+local fillTransparency = 0.75
+
+-- === NameTag Settings ===
+local nameTagTextColor = Color3.fromRGB(255, 255, 255)
+local nameTagBackgroundTransparency = 1
+local nameTagTextSize = 14
+
+-- === Camera Settings ===
+local smoothSpeed = 1 -- instant
+
+local camLocked = false
+local lockedPlayer = nil
+local playerIndex = 1
+
+-- === Mobile UI ===
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CamLockGUI"
+screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Cam Lock Button
+local camButton = Instance.new("TextButton")
+camButton.Size = UDim2.new(0, 180, 0, 50)
+camButton.Position = UDim2.new(0.8, 0, 0.85, 0)
+camButton.BackgroundColor3 = Color3.fromRGB(0, 0, 255)
+camButton.Text = "Cam Lock OFF"
+camButton.TextScaled = true
+camButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+camButton.Parent = screenGui
+
+-- Small "Made by Heang" text below button
+local madeByText = Instance.new("TextLabel")
+madeByText.Size = UDim2.new(1, 0, 0, 20)
+madeByText.Position = UDim2.new(0, 0, 1, 0)
+madeByText.BackgroundTransparency = 1
+madeByText.Text = "Made by Heang"
+madeByText.TextColor3 = Color3.fromRGB(255,255,255)
+madeByText.TextScaled = false
+madeByText.TextSize = 12
+madeByText.Font = Enum.Font.Gotham
+madeByText.Parent = camButton
+
+-- Next Target Button
+local nextButton = Instance.new("TextButton")
+nextButton.Size = UDim2.new(0, 180, 0, 50)
+nextButton.Position = UDim2.new(0.8, 0, 0.78, 0)
+nextButton.BackgroundColor3 = Color3.fromRGB(0, 128, 0)
+nextButton.Text = "Next Target"
+nextButton.TextScaled = true
+nextButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+nextButton.Parent = screenGui
+
+-- Locked player name display
+local lockedPlayerText = Instance.new("TextLabel")
+lockedPlayerText.Size = UDim2.new(0,180,0,20)
+lockedPlayerText.Position = UDim2.new(0,0,1,0)
+lockedPlayerText.BackgroundTransparency = 1
+lockedPlayerText.TextColor3 = Color3.fromRGB(255,255,255)
+lockedPlayerText.TextScaled = false
+lockedPlayerText.TextSize = 10
+lockedPlayerText.Font = Enum.Font.Gotham
+lockedPlayerText.Parent = nextButton
+lockedPlayerText.Text = ""
+
+-- Make buttons draggable
+local function makeDraggable(button)
+    local dragging, dragStart, startPos
+    button.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = button.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+
+    button.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            if dragging then
+                local delta = input.Position - dragStart
+                button.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            end
+        end
+    end)
+end
+
+makeDraggable(camButton)
+makeDraggable(nextButton)
+
+-- Popup in the middle
+local function showPopup()
+    local popup = Instance.new("TextLabel")
+    popup.Size = UDim2.new(0, 300, 0, 50)
+    popup.Position = UDim2.new(0.5, -150, 0.5, -25)
+    popup.BackgroundColor3 = Color3.fromRGB(0,0,0)
+    popup.BackgroundTransparency = 0.5
+    popup.TextColor3 = Color3.fromRGB(255,255,255)
+    popup.Font = Enum.Font.GothamBold
+    popup.TextScaled = true
+    popup.Text = "This script is made by Heang"
+    popup.Parent = screenGui
+    task.delay(7, function()
+        popup:Destroy()
+    end)
+end
+
+showPopup()
+
+-- Highlight and NameTag functions
+local function highlightCharacter(character)
+    local highlight = character:FindFirstChild("Highlight")
+    if not highlight then
+        highlight = Instance.new("Highlight")
+        highlight.Name = "Highlight"
+        highlight.Parent = character
+    end
+    highlight.FillColor = highlightFillColor
+    highlight.FillTransparency = fillTransparency
+    highlight.OutlineColor = highlightOutlineColor
+    highlight.OutlineTransparency = outlineTransparency
+end
+
+local function addNameTag(character, player)
+    local head = character:FindFirstChild("Head")
+    if head then
+        local billboard = head:FindFirstChild("NameTag")
+        if not billboard then
+            billboard = Instance.new("BillboardGui")
+            billboard.Name = "NameTag"
+            billboard.Size = UDim2.new(0, 200, 0, 50)
+            billboard.StudsOffset = Vector3.new(0, 2, 0)
+            billboard.Adornee = head
+            billboard.AlwaysOnTop = true
+            billboard.Parent = head
+
+            local textLabel = Instance.new("TextLabel")
+            textLabel.Size = UDim2.new(1, 0, 1, 0)
+            textLabel.BackgroundTransparency = nameTagBackgroundTransparency
+            textLabel.Text = player.DisplayName
+            textLabel.TextColor3 = nameTagTextColor
+            textLabel.TextScaled = true
+            textLabel.Font = Enum.Font.GothamBold
+            textLabel.Parent = billboard
+        else
+            local textLabel = billboard:FindFirstChildOfClass("TextLabel")
+            if textLabel then
+                textLabel.Text = player.DisplayName
+            end
+        end
+    end
+end
+
+local function refreshAll()
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            highlightCharacter(player.Character)
+            addNameTag(player.Character, player)
+        end
+    end
+end
+
+task.spawn(function()
+    while true do
+        refreshAll()
+        task.wait(1)
+    end
+end)
+
+-- Get all valid players
+local function getValidPlayers()
+    local list = {}
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            table.insert(list, player)
+        end
+    end
+    return list
+end
+
+-- Get nearest player
+local function getNearestPlayer()
+    local nearestPlayer = nil
+    local shortestDistance = math.huge
+    if not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then return nil end
+    local myPos = LocalPlayer.Character.HumanoidRootPart.Position
+    for _, player in ipairs(getValidPlayers()) do
+        local dist = (player.Character.HumanoidRootPart.Position - myPos).Magnitude
+        if dist < shortestDistance then
+            shortestDistance = dist
+            nearestPlayer = player
+        end
+    end
+    return nearestPlayer
+end
+
+-- Lock onto player
+local function lockPlayer(player)
+    lockedPlayer = player
+    if player then
+        lockedPlayerText.Text = "Locked: "..player.DisplayName
+    else
+        lockedPlayerText.Text = ""
+    end
+end
+
+-- Cam Button click
+camButton.MouseButton1Click:Connect(function()
+    camLocked = not camLocked
+    camButton.Text = camLocked and "Cam Lock ON" or "Cam Lock OFF"
+    if camLocked then
+        local nearest = getNearestPlayer()
+        if nearest then
+            lockPlayer(nearest)
+        end
+    else
+        lockPlayer(nil)
+    end
+end)
+
+-- Next Target button click
+nextButton.MouseButton1Click:Connect(function()
+    local players = getValidPlayers()
+    if #players == 0 then return end
+    playerIndex = playerIndex + 1
+    if playerIndex > #players then playerIndex = 1 end
+    lockPlayer(players[playerIndex])
+end)
+
+-- PC Q toggle
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.Q then
+        camLocked = not camLocked
+        print("Camera lock:", camLocked and "ON" or "OFF")
+        camButton.Text = camLocked and "Cam Lock ON" or "Cam Lock OFF"
+        if camLocked then
+            local nearest = getNearestPlayer()
+            if nearest then
+                lockPlayer(nearest)
+            end
+        else
+            lockPlayer(nil)
+        end
+    end
+end)
+
+-- Camera tracking loop
+RunService.RenderStepped:Connect(function()
+    if camLocked and lockedPlayer and lockedPlayer.Character and lockedPlayer.Character:FindFirstChild("Head") then
+        local head = lockedPlayer.Character.Head
+        local direction = (head.Position - Camera.CFrame.Position).Unit
+        Camera.CFrame = CFrame.new(Camera.CFrame.Position, Camera.CFrame.Position + direction)
+    end
+end)
